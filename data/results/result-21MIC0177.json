@@ -1,0 +1,23 @@
+{
+  "regNo": "21MIC0177",
+  "question": "Question 1",
+  "finalQuery": "SELECT
+    d.department_name AS DEPARTMENT_NAME,
+    p.amount AS SALARY,
+    CONCAT(e.first_name, ' ', e.last_name) AS EMPLOYEE_NAME,
+    TIMESTAMPDIFF(YEAR, e.dob, CURDATE()) AS AGE
+FROM department d
+JOIN employee e ON d.department_id = e.department
+JOIN payments p ON e.emp_id = p.emp_id
+WHERE DAY(p.payment_time) != 1
+  AND p.amount = (
+      SELECT MAX(p2.amount)
+      FROM payments p2
+      JOIN employee e2 ON p2.emp_id = e2.emp_id
+      WHERE e2.department = d.department_id
+        AND DAY(p2.payment_time) != 1
+  )
+ORDER BY d.department_id;
+",
+  "timestamp": "2025-12-01T12:27:04.843569Z"
+}

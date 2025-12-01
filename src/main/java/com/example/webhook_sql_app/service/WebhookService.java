@@ -33,8 +33,12 @@ public class WebhookService {
     private static final String GENERATE_URL =
             "https://bfhldevapigw.healthrx.co.in/hiring/generateWebhook/JAVA";
 
-    private static final String QUESTION1_FILE_ID = "1LAPx2to9zmN5NDY0tkMrJRnVXf1guNr";
-    private static final String QUESTION2_FILE_ID = "1b0p5C-6fUrUQglJVaWWAAB3P12IfoBCH";
+    // Updated Question 1 file id from:
+    // https://drive.google.com/file/d/1LAPx2to9zmN5NDY0tkMrJRnVXf_1guNr/view
+    private static final String QUESTION1_FILE_ID = "1LAPx2to9zmN5NDY0tkMrJRnVXf_1guNr";
+
+    // Keep this unless your Question 2 link changed
+    private static final String QUESTION2_FILE_ID = "https://drive.google.com/file/d/1b0p5C-6fUrUQglJVaWWAAB3P12IfoBCH/view";
 
     private static final String DATA_DIR = "data/questions/";
     private static final String RESULT_DIR = "data/results/";
@@ -45,12 +49,11 @@ public class WebhookService {
             FileUtil.ensureDir(DATA_DIR);
             FileUtil.ensureDir(RESULT_DIR);
 
-            // 1) Call generateWebhook
+            // 1) Call generateWebhook with YOUR real details
             GenerateWebhookRequest gwReq = new GenerateWebhookRequest();
-            // 🔴 TODO: put YOUR real details here
-            gwReq.setName("John Deo");
-            gwReq.setRegNo("REG12347");      // e.g. "REG12347"
-            gwReq.setEmail("you@example.com");      // e.g. "you@example.com"
+            gwReq.setName("VIGNESHWAR");
+            gwReq.setRegNo("21MIC0177");
+            gwReq.setEmail("vigneshwar.si2021@vitstudent.ac.in");
 
             GenerateWebhookResponse gwResp =
                     restTemplate.postForObject(GENERATE_URL, gwReq, GenerateWebhookResponse.class);
@@ -62,7 +65,7 @@ public class WebhookService {
 
             String webhook = gwResp.getWebhook();
             String accessToken = gwResp.getAccessToken();
-            String regNo = gwResp.getRegNo() != null ? gwResp.getRegNo() : gwReq.getRegNo();
+            String regNo = (gwResp.getRegNo() != null) ? gwResp.getRegNo() : gwReq.getRegNo();
 
             if (webhook == null || accessToken == null) {
                 logAndSaveError("Missing webhook or accessToken in response");
@@ -76,15 +79,20 @@ public class WebhookService {
             // 3) Download the correct question PDF from Google Drive
             String selectedFileId = isOdd ? QUESTION1_FILE_ID : QUESTION2_FILE_ID;
             String fileName = "question-" + regNo + (isOdd ? "-Q1.pdf" : "-Q2.pdf");
-
-            String downloadUrl = "https://drive.google.com/uc?export=download&id=" + selectedFileId;
             String localPdfPath = DATA_DIR + fileName;
 
-            downloadFile(downloadUrl, localPdfPath);
+            try {
+                String downloadUrl = buildDriveDownloadUrl(selectedFileId);
+                downloadFile(downloadUrl, localPdfPath);
 
-            // 4) Parse the PDF text and store alongside
-            String parsedText = parsePdfToText(localPdfPath);
-            FileUtil.writeStringToFile(parsedText, localPdfPath.replace(".pdf", ".txt"));
+                // 4) Parse the PDF text and store alongside
+                String parsedText = parsePdfToText(localPdfPath);
+                FileUtil.writeStringToFile(parsedText, localPdfPath.replace(".pdf", ".txt"));
+            } catch (Exception pdfEx) {
+                // Don't stop the whole task if PDF fails – just log it
+                pdfEx.printStackTrace();
+                logAndSaveError("Question download/parse failed: " + pdfEx.getMessage());
+            }
 
             // 5) Build final SQL for the given question
             String finalSql = isOdd ? getQuestion1Sql() : getQuestion2Sql();
@@ -121,7 +129,7 @@ public class WebhookService {
         }
     }
 
-    // ====== SQL for Question 1 and 2 (adjust if needed based on problem) ======
+    // ====== SQL for Question 1 and 2 ======
 
     private String getQuestion1Sql() {
         return """
@@ -172,6 +180,10 @@ public class WebhookService {
         return Integer.parseInt(digits.substring(digits.length() - 2));
     }
 
+    private String buildDriveDownloadUrl(String fileId) {
+        return "https://drive.google.com/uc?export=download&id=" + fileId;
+    }
+
     private void downloadFile(String urlStr, String localPath) throws IOException {
         FileUtil.ensureDir(new File(localPath).getParent());
         URL url = new URL(urlStr);
@@ -193,8 +205,8 @@ public class WebhookService {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
 
-        // IMPORTANT: send JWT as Bearer token
-        headers.setBearerAuth(token);  // sets "Authorization: Bearer <token>"
+        // ✅ EXACTLY as problem statement: Authorization: <accessToken>
+        headers.set("Authorization", token);
 
         HttpEntity<FinalQueryRequest> entity =
                 new HttpEntity<>(new FinalQueryRequest(finalQuery), headers);
@@ -207,10 +219,10 @@ public class WebhookService {
         StringBuilder sb = new StringBuilder("{\n");
         map.forEach((k, v) ->
                 sb.append("  \"")
-                        .append(k)
-                        .append("\": \"")
-                        .append(String.valueOf(v).replace("\"", "\\\""))
-                        .append("\",\n")
+                  .append(k)
+                  .append("\": \"")
+                  .append(String.valueOf(v).replace("\"", "\\\""))
+                  .append("\",\n")
         );
         if (sb.lastIndexOf(",") == sb.length() - 2) {
             sb.setLength(sb.length() - 2); // remove last comma
